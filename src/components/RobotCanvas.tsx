@@ -15,49 +15,43 @@ export default function RobotCanvas() {
     const width = mount.clientWidth || 400;
     const height = mount.clientHeight || 400;
     const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
-    camera.position.set(0, 0.5, 5);
+    camera.position.set(0, 1.05, 3.9);
+    camera.lookAt(0, 0.95, 0);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    let renderer: THREE.WebGLRenderer;
+    // Without WebGL the dock stays empty, and the rest of the site keeps working.
+    try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); } catch { return; }
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     mount.appendChild(renderer.domElement);
 
     // Materials
     const bodyMat = new THREE.MeshStandardMaterial({
-      color: 0x0a1628,
-      metalness: 0.9,
-      roughness: 0.15,
-      envMapIntensity: 1.2,
+      color: 0x5b2be0,
+      metalness: 0.05,
+      roughness: 0.55,
     });
     const accentMat = new THREE.MeshStandardMaterial({
-      color: 0x00e5ff,
-      metalness: 0.6,
-      roughness: 0.2,
-      emissive: 0x00e5ff,
-      emissiveIntensity: 0.4,
+      color: 0x8fdcff,
+      metalness: 0.05,
+      roughness: 0.4,
+      emissive: 0x8fdcff,
+      emissiveIntensity: 0.35,
     });
     const visorMat = new THREE.MeshStandardMaterial({
-      color: 0x00e5ff,
-      metalness: 0.3,
-      roughness: 0.05,
-      transparent: true,
-      opacity: 0.75,
-      emissive: 0x00b8cc,
-      emissiveIntensity: 0.6,
+      color: 0x150a40,
+      metalness: 0.1,
+      roughness: 0.25,
     });
     const darkMat = new THREE.MeshStandardMaterial({
-      color: 0x050d1a,
-      metalness: 0.95,
-      roughness: 0.1,
+      color: 0x2c1c78,
+      metalness: 0.1,
+      roughness: 0.6,
     });
     const glowMat = new THREE.MeshStandardMaterial({
-      color: 0x7b61ff,
-      emissive: 0x7b61ff,
-      emissiveIntensity: 0.8,
-      metalness: 0.3,
-      roughness: 0.2,
+      color: 0xffffff,
+      metalness: 0.05,
+      roughness: 0.5,
     });
 
     const robot = new THREE.Group();
@@ -267,25 +261,21 @@ export default function RobotCanvas() {
     scene.add(robot);
 
     // ── LIGHTING ──
-    const ambient = new THREE.AmbientLight(0x0a1628, 1.5);
+    const ambient = new THREE.HemisphereLight(0xffffff, 0xa99cf5, 2.2);
     scene.add(ambient);
 
-    const keyLight = new THREE.DirectionalLight(0x00e5ff, 2.5);
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.4);
     keyLight.position.set(3, 4, 3);
     keyLight.castShadow = true;
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0x7b61ff, 1.2);
+    const fillLight = new THREE.DirectionalLight(0xffffff, 0.8);
     fillLight.position.set(-3, 2, -2);
     scene.add(fillLight);
 
-    const rimLight = new THREE.DirectionalLight(0x00e5ff, 1.8);
+    const rimLight = new THREE.DirectionalLight(0xb9d8ff, 0.8);
     rimLight.position.set(0, -2, -4);
     scene.add(rimLight);
-
-    const pointLight = new THREE.PointLight(0x00e5ff, 2, 6);
-    pointLight.position.set(0, 1.5, 2);
-    scene.add(pointLight);
 
     // ── MOUSE TRACKING ──
     const mouse = { x: 0, y: 0 };
@@ -296,55 +286,40 @@ export default function RobotCanvas() {
       const rect = mount.getBoundingClientRect();
       mouse.x = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
       mouse.y = -((e.clientY - rect.top) / rect.height - 0.5) * 2;
-      targetRot.y = mouse.x * 0.45;
-      targetRot.x = mouse.y * 0.25;
+      targetRot.y = Math.max(-0.7, Math.min(0.7, mouse.x * 0.08));
+      targetRot.x = Math.max(-0.3, Math.min(0.35, mouse.y * 0.05));
     };
 
-    // ── SCROLL TRACKING ──
-    let scrollY = 0;
-    const onScroll = () => {
-      scrollY = window.scrollY;
-    };
-
+    // ── REACTIONS ──
+    let cheer = 0;
+    const onCheer = () => { cheer = 1.4; };
     window.addEventListener('mousemove', onMouseMove);
-    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('robot:cheer', onCheer);
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     // ── ANIMATION ──
-    let frameId: number;
+    let frameId = 0;
     let t = 0;
+    let last = 0;
 
-    const animate = () => {
-      frameId = requestAnimationFrame(animate);
-      t += 0.016;
-
-      // Lerp rotation toward mouse target
-      currentRot.x += (targetRot.x - currentRot.x) * 0.06;
-      currentRot.y += (targetRot.y - currentRot.y) * 0.06;
-
+    const animate = (now = 0) => {
+      if (!still) frameId = requestAnimationFrame(animate);
+      // 30 frames a second is plenty for a small dock
+      if ((now && now - last < 32) || !mount.clientWidth) return;
+      last = now;
+      t += 0.032;
+      currentRot.x += (targetRot.x - currentRot.x) * 0.12;
+      currentRot.y += (targetRot.y - currentRot.y) * 0.12;
       robot.rotation.y = currentRot.y;
-      robot.rotation.x = currentRot.x * 0.4;
-
-      // Idle hover bob
-      robot.position.y = -0.3 + Math.sin(t * 0.8) * 0.06;
-
-      // Scroll-driven: zoom/tilt
-      const scrollFactor = scrollY * 0.0008;
-      camera.position.z = 5 - scrollFactor * 1.2;
-      camera.position.y = 0.5 + scrollFactor * 0.4;
-
-      // Antenna tip pulse
+      headGroup.rotation.y = currentRot.y * 0.6;
+      headGroup.rotation.x = -currentRot.x;
+      cheer = Math.max(0, cheer - 0.032);
+      robot.position.y = -0.3 + Math.sin(t * 1.6) * 0.03 + Math.abs(Math.sin(cheer * 6)) * 0.25 * Math.min(1, cheer);
       antTip.scale.setScalar(1 + Math.sin(t * 3) * 0.15);
-
-      // Reactor glow pulse
-      reactorRing.material.emissiveIntensity = 0.3 + Math.sin(t * 2) * 0.2;
-
-      // Arm idle swing
-      leftArm.rotation.x = Math.sin(t * 0.9) * 0.08;
-      rightArm.rotation.x = Math.sin(t * 0.9 + Math.PI) * 0.08;
-
+      leftArm.rotation.z = 0.18 + (cheer ? -2.4 * Math.min(1, cheer) : 0);
+      rightArm.rotation.z = -0.18 + (cheer ? 2.4 * Math.min(1, cheer) : 0);
       renderer.render(scene, camera);
     };
-
     animate();
 
     // ── RESIZE ──
@@ -352,17 +327,20 @@ export default function RobotCanvas() {
       if (!mount) return;
       const w = mount.clientWidth;
       const h = mount.clientHeight;
+      if (!w || !h) return;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
     };
-    window.addEventListener('resize', handleResize);
+    // The dock is hidden during a flight, so follow its real size.
+    const sizes = new ResizeObserver(handleResize);
+    sizes.observe(mount);
 
     return () => {
       cancelAnimationFrame(frameId);
       window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('robot:cheer', onCheer);
+      sizes.disconnect();
       renderer.dispose();
       if (mount.contains(renderer.domElement)) {
         mount.removeChild(renderer.domElement);
@@ -370,12 +348,5 @@ export default function RobotCanvas() {
     };
   }, []);
 
-  return (
-    <div
-      ref={mountRef}
-      className="w-full h-full"
-      style={{ minHeight: '380px' }}
-      aria-label="Interactive 3D robot"
-    />
-  );
+  return <div ref={mountRef} className="robot" aria-hidden="true" />;
 }
